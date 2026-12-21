@@ -1,0 +1,1 @@
+stocks = ["MSFT", "AMD", "META", "BESI", "AAPL", "LLY", "V", "COST", "RHM", "GOOGL"]
