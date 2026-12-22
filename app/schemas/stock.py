@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field, ConfigDict
+from app.enums import AssetType
 
 class StockCreate(BaseModel):
     model_config = ConfigDict(
@@ -7,9 +8,11 @@ class StockCreate(BaseModel):
     )
 
     ticker: str = Field(min_length=1, max_length=15)
+    asset_type: AssetType = AssetType.STOCK
 
 class StockResponse(BaseModel):
     ticker: str
+    asset_type: AssetType
     in_watchlist: bool
 
 class StockListResponse(BaseModel):
@@ -23,3 +26,4 @@ class StockActionResponse(BaseModel):
     message: str
     ticker: str
     total: int
+    asset_type: AssetType

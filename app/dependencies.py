@@ -1,13 +1,24 @@
-from app.data import stocks
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-def get_existing_ticker(ticker: str) -> str:
+from app.database import get_db
+from app.models.stock import Stock
+
+def get_existing_stock(
+    ticker: str,
+    db: Session = Depends(get_db),
+) -> Stock:
     ticker = ticker.strip().upper()
 
-    if ticker not in stocks:
+    statement = select(Stock).where(Stock.ticker == ticker)
+
+    stock = db.scalar(statement)
+
+    if stock is None:
         raise HTTPException(
             status_code=404,
             detail=f"{ticker} not found in watchlist",
         )
 
-    return ticker
+    return stock

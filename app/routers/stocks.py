@@ -1,59 +1,105 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from app.data import stocks
 from app.schemas.stock import StockActionResponse, StockCreate, StockResponse, StockListResponse
-from app.dependencies import get_existing_ticker
+from app.dependencies import get_existing_stock
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+
+from app.database import get_db
+from app.models.stock import Stock
+from app.enums import AssetType
 
 router = APIRouter(
     prefix="/stocks",
     tags=["Stocks"],
 )
 
-@router.delete("{ticker}", response_model=StockActionResponse)
-def delete_stock(ticker: str = Depends(get_existing_ticker)):
-    stocks.remove(ticker)
+@router.delete("/{ticker}", response_model=StockActionResponse)
+def delete_stock(
+    stock: Stock = Depends(get_existing_stock),
+    db: Session = Depends(get_db),
+):
+    ticker = stock.ticker
+    asset_type = stock.asset_type
+
+    db.delete(stock)
+    db.commit()
+
+    total = db.scalar(
+        select(func.count()).select_from(Stock)
+    )
 
     return {
         "message": f"{ticker} removed successfully",
         "ticker": ticker,
-        "total": len(stocks),
+        "total": total,
+        "asset_type": asset_type
     }
 
 @router.post("", status_code=201, response_model=StockActionResponse)
-def add_stock(stock: StockCreate):
-    ticker = stock.ticker
+def add_stock(
+    stock: StockCreate,
+    db: Session = Depends(get_db),
+):
+    new_stock = Stock(ticker=stock.ticker, asset_type=stock.asset_type)
 
-    if ticker in stocks:
-        raise HTTPException(
-            status_code=409,
-            detail=f"{ticker} already exists in watchlist",
-        )
-    
-    stocks.append(ticker)
+    try:
+        db.add(new_stock)
+        db.commit()
+
+    except IntegrityError as error:
+        db.rollback()
+
+        if error.orig.diag.constraint_name == "stocks_ticker_key":
+            raise HTTPException(
+                status_code=409,
+                detail=f"{new_stock.ticker} already exists"
+            ) from error
+
+        raise
+
+    total = db.scalar(
+        select(func.count()).select_from(Stock)
+    )
 
     return {
-        "message": f"{ticker} added successfully",
-        "ticker": ticker,
-        "total": len(stocks),
+        "message": f"{new_stock.ticker} added successfully",
+        "ticker": new_stock.ticker,
+        "asset_type": new_stock.asset_type,
+        "total": total,
     }
 
 @router.get("", response_model=StockListResponse)
 def get_stocks(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    asset_type: AssetType | None = None,
+    db: Session = Depends(get_db),
 ):
-    results = stocks[offset:offset + limit]
+    statement = select(Stock.ticker)
+    count_statement = select(func.count()).select_from(Stock)
+
+    if asset_type is not None:
+        statement = statement.where(Stock.asset_type == asset_type)
+        count_statement = count_statement.where(Stock.asset_type == asset_type)
+
+    statement = statement.order_by(Stock.id).limit(limit).offset(offset)
+
+    results = db.scalars(statement).all()
+    total = db.scalar(count_statement)
 
     return {
         "stocks": results,
         "count": len(results),
-        "total": len(stocks),
+        "total": total,
         "limit": limit,
         "offset": offset,
     }
 
-@router.get("{ticker}", response_model=StockResponse)
-def get_stock(ticker: str = Depends(get_existing_ticker)):
+@router.get("/{ticker}", response_model=StockResponse)
+def get_stock(stock: Stock = Depends(get_existing_stock)):
     return {
-        "ticker": ticker,
+        "ticker": stock.ticker,
+        "asset_type": stock.asset_type,
         "in_watchlist": True,
     }
