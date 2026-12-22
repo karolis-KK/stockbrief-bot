@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.models.stock import Stock
+from app.enums import AssetType
 
 router = APIRouter(
     prefix="/stocks",
@@ -19,6 +20,7 @@ def delete_stock(
     db: Session = Depends(get_db),
 ):
     ticker = stock.ticker
+    asset_type = stock.asset_type
 
     db.delete(stock)
     db.commit()
@@ -31,6 +33,7 @@ def delete_stock(
         "message": f"{ticker} removed successfully",
         "ticker": ticker,
         "total": total,
+        "asset_type": asset_type
     }
 
 @router.post("", status_code=201, response_model=StockActionResponse)
@@ -38,7 +41,7 @@ def add_stock(
     stock: StockCreate,
     db: Session = Depends(get_db),
 ):
-    new_stock = Stock(ticker=stock.ticker)
+    new_stock = Stock(ticker=stock.ticker, asset_type=stock.asset_type)
 
     try:
         db.add(new_stock)
@@ -62,6 +65,7 @@ def add_stock(
     return {
         "message": f"{new_stock.ticker} added successfully",
         "ticker": new_stock.ticker,
+        "asset_type": new_stock.asset_type,
         "total": total,
     }
 
@@ -69,20 +73,20 @@ def add_stock(
 def get_stocks(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    asset_type: AssetType | None = None,
     db: Session = Depends(get_db),
 ):
-    statement = (
-        select(Stock.ticker)
-        .order_by(Stock.id)
-        .limit(limit)
-        .offset(offset)
-    )
+    statement = select(Stock.ticker)
+    count_statement = select(func.count()).select_from(Stock)
+
+    if asset_type is not None:
+        statement = statement.where(Stock.asset_type == asset_type)
+        count_statement = count_statement.where(Stock.asset_type == asset_type)
+
+    statement = statement.order_by(Stock.id).limit(limit).offset(offset)
 
     results = db.scalars(statement).all()
-
-    total = db.scalar(
-        select(func.count()).select_from(Stock)
-    )
+    total = db.scalar(count_statement)
 
     return {
         "stocks": results,
@@ -96,5 +100,6 @@ def get_stocks(
 def get_stock(stock: Stock = Depends(get_existing_stock)):
     return {
         "ticker": stock.ticker,
+        "asset_type": stock.asset_type,
         "in_watchlist": True,
     }

@@ -4,6 +4,9 @@ from sqlalchemy import DateTime, Identity, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
+from sqlalchemy import Enum
+from app.enums import AssetType
+
 class Stock(Base):
     __tablename__ = "stocks"
 
@@ -16,6 +19,12 @@ class Stock(Base):
         String(15),
         unique=True,
         nullable=False,
+    )
+
+    asset_type: Mapped[AssetType] = mapped_column(
+        Enum(AssetType, name="asset_type"),
+        nullable=False,
+        server_default=AssetType.STOCK.value,
     )
 
     created_at: Mapped[datetime] = mapped_column(
