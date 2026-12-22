@@ -5,23 +5,20 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.stock import Stock
 
-def get_existing_ticker(
+def get_existing_stock(
     ticker: str,
     db: Session = Depends(get_db),
-) -> str:
+) -> Stock:
     ticker = ticker.strip().upper()
 
-    statement = (
-        select(Stock.ticker)
-        .where(Stock.ticker == ticker)
-    )
+    statement = select(Stock).where(Stock.ticker == ticker)
 
-    result = db.scalars(statement)
+    stock = db.scalar(statement)
 
-    if result is None:
+    if stock is None:
         raise HTTPException(
             status_code=404,
             detail=f"{ticker} not found in watchlist",
         )
 
-    return ticker
+    return stock
