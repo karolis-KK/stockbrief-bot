@@ -1,13 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.stock import StockActionResponse, StockCreate, StockResponse, StockListResponse
-from app.dependencies import get_existing_stock
+from app.dependencies import get_existing_stock, get_watchlist_tickers
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from app.services.market_data import get_watchlist_summary
 
 from app.database import get_db
 from app.models.stock import Stock
 from app.enums import AssetType
+
+from app.services.market_data import (
+    get_stock_summary,
+    InsufficientPriceHistoryError,
+)
+from app.schemas.market import StockSummary, WatchlistSummary
 
 router = APIRouter(
     prefix="/stocks",
@@ -69,6 +76,10 @@ def add_stock(
         "total": total,
     }
 
+@router.get("/quotes", response_model=WatchlistSummary)
+async def get_watchlist_quotes(tickers: list[str] = Depends(get_watchlist_tickers)):
+    return await get_watchlist_summary(tickers)
+
 @router.get("", response_model=StockListResponse)
 def get_stocks(
     limit: int = Query(default=10, ge=1, le=100),
@@ -103,3 +114,16 @@ def get_stock(stock: Stock = Depends(get_existing_stock)):
         "asset_type": stock.asset_type,
         "in_watchlist": True,
     }
+
+@router.get("/{ticker}/quote", response_model=StockSummary)
+def get_stock_quote(stock: Stock = Depends(get_existing_stock)):
+    try:
+        data = get_stock_summary(stock.ticker)
+    except InsufficientPriceHistoryError as error:
+            raise HTTPException(
+                status_code=503,
+                detail=str(error)
+            ) from error
+        
+    else:
+        return data

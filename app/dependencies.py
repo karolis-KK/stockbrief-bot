@@ -22,3 +22,11 @@ def get_existing_stock(
         )
 
     return stock
+
+def get_watchlist_tickers(
+    db: Session = Depends(get_db),
+) -> list[str]:
+    with db.begin():
+        statement = select(Stock.ticker).order_by(Stock.id)
+
+        return list(db.scalars(statement).all())
