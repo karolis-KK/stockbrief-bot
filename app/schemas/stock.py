@@ -8,10 +8,16 @@ class StockCreate(BaseModel):
     )
 
     ticker: str = Field(min_length=1, max_length=15)
+    provider_symbol: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=30,
+    )
     asset_type: AssetType = AssetType.STOCK
 
 class StockResponse(BaseModel):
     ticker: str
+    provider_symbol: str | None = None
     asset_type: AssetType
     in_watchlist: bool
 
