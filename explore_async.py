@@ -1,50 +1,25 @@
 import asyncio
 import time
 
-from app.services.market_data import get_stock_summary
-
-async def fetch_stock(
-    ticker: str,
-    semaphore: asyncio.Semaphore,
-):
-    async with semaphore:
-        return await asyncio.to_thread(
-            get_stock_summary,
-            ticker,
-        )
+from app.schemas.market import MarketSymbol
+from app.services.market_data import get_watchlist_summary
 
 
 async def main():
     start = time.perf_counter()
-
-    tickers = [
-        "AMD",
-        "MSFT",
-        "NVDA",
-        "INVALID123",
-        "VOO",
-        "BESI.AS",
-        "RHM.DE",
+    symbols = [
+        MarketSymbol(ticker="AMD"),
+        MarketSymbol(ticker="MSFT"),
+        MarketSymbol(ticker="NVDA"),
+        MarketSymbol(ticker="INVALID123"),
+        MarketSymbol(ticker="VOO"),
+        MarketSymbol(ticker="BESI", provider_symbol="BESI.AS"),
+        MarketSymbol(ticker="RHM", provider_symbol="RHM.DE"),
     ]
+    summary = await get_watchlist_summary(symbols)
+    successful = summary.successful
+    failed = summary.failed
 
-    successful = []
-    failed = []
-    
-    semaphore = asyncio.Semaphore(3)
-
-    tasks = [
-        fetch_stock(ticker, semaphore)
-        for ticker in tickers
-    ]
-
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-
-    for result, ticker in zip(results, tickers):
-        if isinstance(result, Exception):
-            failed.append((ticker, str(result)))
-        else:
-            successful.append(result)
-    
     end = time.perf_counter()
 
     print("========== MARKET SUMMARY ==========")
@@ -58,8 +33,8 @@ async def main():
         )
 
     print("========== FAILED REQUESTS =========")
-    for ticker, error in failed:
-        print(f"{ticker}: {error}")
+    for failure in failed:
+        print(f"{failure.ticker}: {failure.error}")
     print("====================================")
 
     print("Successful:", len(successful))

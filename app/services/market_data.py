@@ -1,29 +1,30 @@
 import yfinance as yf
-from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummary
+from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummary, MarketSymbol
 import asyncio
 
 class InsufficientPriceHistoryError(Exception):
     pass
 
 async def fetch_stock(
-    ticker: str,
+    symbol: MarketSymbol,
     semaphore: asyncio.Semaphore,
-):
+) -> StockSummary:
     async with semaphore:
         return await asyncio.to_thread(
             get_stock_summary,
-            ticker,
+            symbol,
         )
 
-def get_stock_summary(ticker: str) -> StockSummary:
-    stock = yf.Ticker(ticker)
+def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
+    stock = yf.Ticker(symbol.resolved_symbol)
 
     history = stock.history(period="1mo")
     history = history.dropna(subset=["Close"])
+    metadata = stock.history_metadata
 
     if len(history) < 2:
         raise InsufficientPriceHistoryError(
-            f"Insufficient price history for {ticker}"
+            f"Insufficient price history for {symbol.ticker}"
         )
 
     latest = history["Close"].iloc[-1]
@@ -32,7 +33,10 @@ def get_stock_summary(ticker: str) -> StockSummary:
     daily_change_percent = ((latest - previous) / previous) * 100
 
     return StockSummary(
-        ticker=ticker,
+        ticker=symbol.ticker,
+        company_name=metadata.get("longName"),
+        currency=metadata.get("currency"),
+        exchange=metadata.get("exchangeName"),
         latest_close=latest,
         previous_close=previous,
         daily_change_percent=daily_change_percent,
@@ -43,22 +47,22 @@ def get_stock_summary(ticker: str) -> StockSummary:
     )
 
 async def get_watchlist_summary(
-    tickers: list[str]
+    symbols: list[MarketSymbol]
 ) -> WatchlistSummary:
     semaphore = asyncio.Semaphore(3)
 
-    tasks = [fetch_stock(ticker, semaphore) for ticker in tickers]
+    tasks = [fetch_stock(symbol, semaphore) for symbol in symbols]
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     successful: list[StockSummary] = []
     failed: list[FailedStockSummary] = []
 
-    for result, ticker in zip(results, tickers):
+    for symbol, result in zip(symbols, results):
         if isinstance(result, Exception):
             failed.append(
                 FailedStockSummary(
-                    ticker=ticker,
+                    ticker=symbol.ticker,
                     error=str(result),
                 )
             )

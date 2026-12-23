@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.stock import StockActionResponse, StockCreate, StockResponse, StockListResponse
-from app.dependencies import get_existing_stock, get_watchlist_tickers
+from app.schemas.market import MarketSymbol
+from app.dependencies import get_existing_stock, get_watchlist_symbols
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -48,7 +49,7 @@ def add_stock(
     stock: StockCreate,
     db: Session = Depends(get_db),
 ):
-    new_stock = Stock(ticker=stock.ticker, asset_type=stock.asset_type)
+    new_stock = Stock(ticker=stock.ticker, provider_symbol=stock.provider_symbol, asset_type=stock.asset_type)
 
     try:
         db.add(new_stock)
@@ -77,8 +78,10 @@ def add_stock(
     }
 
 @router.get("/quotes", response_model=WatchlistSummary)
-async def get_watchlist_quotes(tickers: list[str] = Depends(get_watchlist_tickers)):
-    return await get_watchlist_summary(tickers)
+async def get_watchlist_quotes(
+    symbols: list[MarketSymbol] = Depends(get_watchlist_symbols),
+):
+    return await get_watchlist_summary(symbols)
 
 @router.get("", response_model=StockListResponse)
 def get_stocks(
@@ -111,6 +114,7 @@ def get_stocks(
 def get_stock(stock: Stock = Depends(get_existing_stock)):
     return {
         "ticker": stock.ticker,
+        "provider_symbol": stock.provider_symbol,
         "asset_type": stock.asset_type,
         "in_watchlist": True,
     }
@@ -118,12 +122,11 @@ def get_stock(stock: Stock = Depends(get_existing_stock)):
 @router.get("/{ticker}/quote", response_model=StockSummary)
 def get_stock_quote(stock: Stock = Depends(get_existing_stock)):
     try:
-        data = get_stock_summary(stock.ticker)
+        symbol = MarketSymbol(
+            ticker=stock.ticker,
+            provider_symbol=stock.provider_symbol,
+        )
+
+        return get_stock_summary(symbol)
     except InsufficientPriceHistoryError as error:
-            raise HTTPException(
-                status_code=503,
-                detail=str(error)
-            ) from error
-        
-    else:
-        return data
+        raise HTTPException(status_code=503, detail=str(error)) from error

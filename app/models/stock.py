@@ -27,6 +27,12 @@ class Stock(Base):
         server_default=AssetType.STOCK.value,
     )
 
+    provider_symbol: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+        server_default=None
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
