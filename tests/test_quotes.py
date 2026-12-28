@@ -147,3 +147,30 @@ def test_overlapping_lookups(monkeypatch, provider, fails):
         provider.side_effect = original
         assert quote("AMD").latest_close == 102
         assert provider.call_count == 3
+
+
+def test_indicator_response(client, provider):
+    history = pd.DataFrame({
+        "Close": range(1, 302), "High": 302, "Low": 1, "Volume": 10
+    }, index=pd.bdate_range(start="2024-12-09", periods=301))
+    history.loc[history.index[-1], "Close"] = float("nan")
+    stock = Mock(history_metadata={})
+    stock.history.return_value = history.iloc[::-1]
+    provider.side_effect = None
+    provider.return_value = stock
+    assert client.post("/stocks", json={"ticker": "AMD"}).status_code == 201
+    response = client.get("/stocks/AMD/quote")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["latest_valid_price_date"] == history.index[-2].date().isoformat()
+    assert data["latest_close"] == 300
+    assert data["sma_200"] == 200.5
+    assert data["sma_50"] == 275.5
+    assert data["rsi_14"] == 100
+    assert data["relative_volume"] == 1
+    assert data["high_52_week"] == 302
+    assert data["low_52_week"] == 1
+    assert data["weekly_change_percent"] > 0
+    assert data["monthly_change_percent"] > 0
+    assert client.get("/stocks/quotes").json()["successful"] == [data]
+    stock.history.assert_called_once_with(period="2y", interval="1d", auto_adjust=True)

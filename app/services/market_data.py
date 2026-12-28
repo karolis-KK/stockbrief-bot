@@ -3,6 +3,7 @@ import asyncio
 import yfinance as yf
 
 from app.config import settings
+from app.services.indicators import calculate_indicators
 from app.services.quote_cache import QuoteCache
 from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummary, MarketSymbol
 
@@ -39,19 +40,19 @@ def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
 def _load_quote(provider_symbol: str) -> StockSummary:
     stock = yf.Ticker(provider_symbol)
 
-    history = stock.history(period="1mo")
-    history = history.dropna(subset=["Close"])
-    metadata = stock.history_metadata
+    history = stock.history(period="2y", interval="1d", auto_adjust=True)
+    if not history.empty:
+        history = history.sort_index().replace([float("inf"), -float("inf")], float("nan"))
+        history = history.dropna(subset=["Close"])
 
     if len(history) < 2:
         raise InsufficientPriceHistoryError(
             f"Insufficient price history for {provider_symbol}"
         )
 
+    metadata = stock.history_metadata or {}
     latest = history["Close"].iloc[-1]
     previous = history["Close"].iloc[-2]
-
-    daily_change_percent = ((latest - previous) / previous) * 100
 
     return StockSummary(
         ticker=provider_symbol,
@@ -60,11 +61,8 @@ def _load_quote(provider_symbol: str) -> StockSummary:
         exchange=metadata.get("exchangeName"),
         latest_close=latest,
         previous_close=previous,
-        daily_change_percent=daily_change_percent,
-        monthly_high=history["High"].max(),
-        monthly_low=history["Low"].min(),
-        average_volume=history["Volume"].mean(),
-        latest_valid_price_date=history.index[-1].date()
+        latest_valid_price_date=history.index[-1].date(),
+        **calculate_indicators(history),
     )
 
 async def get_watchlist_summary(
