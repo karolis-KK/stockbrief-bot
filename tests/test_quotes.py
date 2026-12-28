@@ -2,6 +2,19 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import pytest
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import Event
+
+from app.schemas.market import MarketSymbol
+from app.services import market_data, quote_cache
+from app.services.quote_cache import QuoteCache
+
+
+@pytest.fixture(autouse=True)
+def cache(monkeypatch):
+    clock = Mock(return_value=0)
+    monkeypatch.setattr(market_data, "_quote_cache", QuoteCache(300, 2, clock))
+    return clock
 
 
 @pytest.fixture
@@ -49,3 +62,88 @@ def test_empty_quotes(client, provider):
     assert response.status_code == 200
     assert response.json()["total"] == 0
     provider.assert_not_called()
+
+
+def quote(ticker, provider_symbol=None):
+    return market_data.get_stock_summary(
+        MarketSymbol(ticker=ticker, provider_symbol=provider_symbol)
+    )
+
+
+def test_single_and_watchlist_share_cache(client, provider):
+    assert client.post("/stocks", json={"ticker": "AMD"}).status_code == 201
+    single = client.get("/stocks/AMD/quote")
+    assert single.status_code == 200
+    assert client.get("/stocks/quotes").json()["successful"] == [single.json()]
+    provider.assert_called_once_with("AMD")
+
+
+def test_aliases_share_data_but_keep_their_tickers(provider):
+    first = quote("BESI", "BESI.AS")
+    first.latest_close = 0
+    second = quote("BESI.AS")
+    assert first.ticker == "BESI"
+    assert second.ticker == "BESI.AS"
+    assert second.latest_close == 102
+    provider.assert_called_once_with("BESI.AS")
+
+
+def test_expiration_is_measured_from_load(cache, provider):
+    quote("AMD")
+    cache.return_value = 299
+    quote("AMD")
+    assert provider.call_count == 1
+    cache.return_value = 300
+    quote("AMD")
+    assert provider.call_count == 2
+
+
+def test_evict_least_recently_used(provider):
+    for ticker in ["AMD", "MSFT", "AMD", "META", "AMD", "MSFT"]:
+        quote(ticker)
+    assert [c.args[0] for c in provider.call_args_list] == ["AMD", "MSFT", "META", "MSFT"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_overlapping_lookups(monkeypatch, provider, fails):
+    started, waiting, release = Event(), Event(), Event()
+    original = provider.side_effect
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            waiting.set()
+            return super().result(timeout=5)
+
+    def lookup(key):
+        if key == "AMD":
+            started.set()
+            assert release.wait(5)
+            if fails:
+                raise TimeoutError("provider timeout")
+        return original(key)
+
+    monkeypatch.setattr(quote_cache, "Future", ObservedFuture)
+    provider.side_effect = lookup
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        first = pool.submit(quote, "AMD")
+        try:
+            assert started.wait(5)
+            second = pool.submit(quote, "AMD")
+            assert waiting.wait(5)
+            other = pool.submit(quote, "MSFT")
+            assert other.result(timeout=5).ticker == "MSFT"
+        finally:
+            release.set()
+
+        for task in (first, second):
+            if fails:
+                with pytest.raises(TimeoutError, match="provider timeout"):
+                    task.result(timeout=5)
+            else:
+                assert task.result(timeout=5).ticker == "AMD"
+
+    assert provider.call_count == 2
+    if fails:
+        provider.side_effect = original
+        assert quote("AMD").latest_close == 102
+        assert provider.call_count == 3
