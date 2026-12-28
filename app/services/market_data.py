@@ -1,6 +1,14 @@
-import yfinance as yf
-from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummary, MarketSymbol
 import asyncio
+
+import yfinance as yf
+
+from app.config import settings
+from app.services.quote_cache import QuoteCache
+from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummary, MarketSymbol
+
+# Create instance of QuoteCache class, enter params (defaults = 300, 256)
+_quote_cache = QuoteCache(settings.quote_cache_ttl_seconds, settings.quote_cache_max_size)
+
 
 class InsufficientPriceHistoryError(Exception):
     pass
@@ -16,7 +24,20 @@ async def fetch_stock(
         )
 
 def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
-    stock = yf.Ticker(symbol.resolved_symbol)
+    try:
+        # Decide whether to reuse, wait for or retrieve data
+        quote = _quote_cache.get_or_load(symbol.resolved_symbol, _load_quote)
+    except InsufficientPriceHistoryError as error:
+        raise InsufficientPriceHistoryError(
+            f"Insufficient price history for {symbol.ticker}"
+        ) from error
+
+    # Different watchlist tickers can refer to the same provider symbol
+    return quote.model_copy(update={"ticker": symbol.ticker})
+
+
+def _load_quote(provider_symbol: str) -> StockSummary:
+    stock = yf.Ticker(provider_symbol)
 
     history = stock.history(period="1mo")
     history = history.dropna(subset=["Close"])
@@ -24,7 +45,7 @@ def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
 
     if len(history) < 2:
         raise InsufficientPriceHistoryError(
-            f"Insufficient price history for {symbol.ticker}"
+            f"Insufficient price history for {provider_symbol}"
         )
 
     latest = history["Close"].iloc[-1]
@@ -33,7 +54,7 @@ def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
     daily_change_percent = ((latest - previous) / previous) * 100
 
     return StockSummary(
-        ticker=symbol.ticker,
+        ticker=provider_symbol,
         company_name=metadata.get("longName"),
         currency=metadata.get("currency"),
         exchange=metadata.get("exchangeName"),
