@@ -8,10 +8,18 @@ class StockSummary(BaseModel):
     exchange: str | None = None
     latest_close: float
     previous_close: float
-    daily_change_percent: float
-    monthly_high: float
-    monthly_low: float
-    average_volume: float
+    daily_change_percent: float | None = None
+    weekly_change_percent: float | None = None
+    monthly_change_percent: float | None = None
+    monthly_high: float | None = None
+    monthly_low: float | None = None
+    average_volume: float | None = None
+    sma_50: float | None = None
+    sma_200: float | None = None
+    rsi_14: float | None = None
+    high_52_week: float | None = None
+    low_52_week: float | None = None
+    relative_volume: float | None = None
     latest_valid_price_date: date
 
 class FailedStockSummary(BaseModel):

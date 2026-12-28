@@ -2,21 +2,25 @@
 
 import pandas as pd
 
+# Percental price change
 def percent_change(current: float, previous: float) -> float | None:
     if previous == 0:
         return None
     return (current - previous) / previous * 100
 
-
+# Average of the last 50/200 valid closing prices
 def sma(closes: pd.Series, sessions: int) -> float | None:
     window = closes.tail(sessions)
     if len(window) < sessions or window.isna().any():
         return None
     return float(window.mean())
 
-
+# Relative strength index calculation
+# Above 70 (often "overbought"): Price rose quickly; a pullback or pause may be closer, though strong uptrends can stay above 70 for a long time
+# Below 30 (often "oversold"): Price dropped quickly; a bounce is possible, though downtrends can keep it pinned low
+# Around 50: Roughly balanced momentum; in strong uptrends it often holds 40–90, and in downtrends 10–60
 def rsi_14(closes: pd.Series) -> float | None:
-    """Seed Wilder's averages with 14 changes, which requires 15 closes."""
+    """Seed Wilder's averages with 14 changes, which requires 15 closes"""
     if len(closes) < 15:
         return None
     changes = closes.diff().iloc[1:]
@@ -30,7 +34,6 @@ def rsi_14(closes: pd.Series) -> float | None:
     if gain + loss == 0:
         return None  # A completely flat series has no measurable gain/loss ratio
     return 100 * gain / (gain + loss)
-
 
 def relative_volume(volumes: pd.Series) -> float | None:
     # Exclude the current session from its own comparison baseline
