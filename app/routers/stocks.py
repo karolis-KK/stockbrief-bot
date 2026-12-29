@@ -1,7 +1,14 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.stock import StockActionResponse, StockCreate, StockResponse, StockListResponse
 from app.schemas.market import MarketSymbol
-from app.dependencies import get_existing_stock, get_watchlist_symbols
+from app.dependencies import (
+    get_existing_stock, get_news_provider, get_watchlist_symbol, get_watchlist_symbols,
+)
+from app.providers.base import NewsProvider, NewsProviderError
+from app.schemas.news import StockNews
+from app.services.news import get_weekly_news
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -130,3 +137,15 @@ def get_stock_quote(stock: Stock = Depends(get_existing_stock)):
         return get_stock_summary(symbol)
     except InsufficientPriceHistoryError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@router.get("/{ticker}/news", response_model=StockNews)
+def get_stock_news(
+    symbol: MarketSymbol = Depends(get_watchlist_symbol),
+    provider: NewsProvider = Depends(get_news_provider),
+):
+    """Up to three related stories published in the past seven days"""
+    try:
+        return get_weekly_news(symbol, provider, as_of=datetime.now(UTC))
+    except NewsProviderError as error:
+        raise HTTPException(status_code=503, detail="News temporarily unavailable") from error
