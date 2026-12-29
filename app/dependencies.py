@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.stock import Stock
-from app.providers.base import NewsProvider
-from app.providers.yahoo import YahooNewsProvider
+from app.providers.base import AnalystProvider, NewsProvider
+from app.providers.yahoo import YahooAnalystProvider, YahooNewsProvider
 from app.schemas.market import MarketSymbol
 
 def get_existing_stock(
@@ -33,6 +33,7 @@ def get_watchlist_symbols(
         statement = select(
             Stock.ticker,
             Stock.provider_symbol,
+            Stock.asset_type,
         ).order_by(Stock.id)
 
         rows = db.execute(statement).all()
@@ -41,6 +42,7 @@ def get_watchlist_symbols(
             MarketSymbol(
                 ticker=row.ticker,
                 provider_symbol=row.provider_symbol,
+                asset_type=row.asset_type,
             )
             for row in rows
         ]
@@ -49,7 +51,13 @@ def get_news_provider() -> NewsProvider:
     return YahooNewsProvider()
 
 def get_watchlist_symbol(ticker: str, db: Session = Depends(get_db)) -> MarketSymbol:
-    # Finish the transaction before waiting on an external news request.
+    # Finish the transaction before waiting on an external request.
     with db.begin():
         stock = get_existing_stock(ticker, db)
-        return MarketSymbol(ticker=stock.ticker, provider_symbol=stock.provider_symbol)
+        return MarketSymbol(
+            ticker=stock.ticker, provider_symbol=stock.provider_symbol, asset_type=stock.asset_type,
+        )
+
+
+def get_analyst_provider() -> AnalystProvider:
+    return YahooAnalystProvider()

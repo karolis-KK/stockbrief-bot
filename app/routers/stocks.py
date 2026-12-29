@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.schemas.stock import StockActionResponse, StockCreate, StockResponse, StockListResponse
 from app.schemas.market import MarketSymbol
 from app.dependencies import (
-    get_existing_stock, get_news_provider, get_watchlist_symbol, get_watchlist_symbols,
+    get_analyst_provider, get_existing_stock, get_news_provider, get_watchlist_symbol, get_watchlist_symbols,
 )
-from app.providers.base import NewsProvider, NewsProviderError
+from app.providers.base import AnalystProvider, AnalystProviderError, NewsProvider, NewsProviderError
+from app.schemas.analyst import AnalystSummary
+from app.services.analyst import get_analyst_summary
 from app.schemas.news import StockNews
 from app.services.news import get_weekly_news
 from sqlalchemy import select, func
@@ -149,3 +151,15 @@ def get_stock_news(
         return get_weekly_news(symbol, provider, as_of=datetime.now(UTC))
     except NewsProviderError as error:
         raise HTTPException(status_code=503, detail="News temporarily unavailable") from error
+
+
+@router.get("/{ticker}/analysts", response_model=AnalystSummary)
+def get_stock_analysts(
+    symbol: MarketSymbol = Depends(get_watchlist_symbol),
+    provider: AnalystProvider = Depends(get_analyst_provider),
+):
+    """Return company price targets and current ratings with month-over-month changes where available."""
+    try:
+        return get_analyst_summary(symbol, provider)
+    except AnalystProviderError as error:
+        raise HTTPException(status_code=503, detail="Analyst data temporarily unavailable") from error
