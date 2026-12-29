@@ -1,4 +1,4 @@
-import yfinance as yf
+from app.providers.transport import yahoo_ticker
 from pydantic import ValidationError
 
 from app.providers.base import AnalystProviderError, NewsProviderError
@@ -23,7 +23,7 @@ def _parse_article(row: dict) -> NewsArticle:
 class YahooNewsProvider:
     def get_news(self, ticker: str) -> list[NewsArticle]:
         try:
-            rows = yf.Ticker(ticker).get_news(count=30)
+            rows = yahoo_ticker(ticker).get_news(count=30)
         except Exception as error:
             raise NewsProviderError("Yahoo news request failed") from error
 
@@ -48,7 +48,7 @@ class YahooAnalystProvider:
         try:
             # Use one listing snapshot for both prices. financialCurrency refers
             # to company reporting and can differ from the listing currency.
-            info = yf.Ticker(ticker).get_info()
+            info = yahoo_ticker(ticker).get_info()
             if not info or info.get("symbol", "").upper() != ticker.upper():
                 raise ValueError("Missing or mismatched listing")
             prices = {
@@ -67,7 +67,7 @@ class YahooAnalystProvider:
 
     def get_recommendations(self, ticker: str) -> RecommendationHistory | None:
         try:
-            frame = yf.Ticker(ticker).get_recommendations()
+            frame = yahoo_ticker(ticker).get_recommendations()
             if frame.empty:
                 return None
             # Older months may appear before the current snapshot.
