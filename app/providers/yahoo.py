@@ -1,7 +1,8 @@
 import yfinance as yf
 from pydantic import ValidationError
 
-from app.providers.base import NewsProviderError
+from app.providers.base import AnalystProviderError, NewsProviderError
+from app.schemas.analyst import PriceTargets, Recommendations
 from app.schemas.news import NewsArticle
 
 # Normalize the response
@@ -40,3 +41,43 @@ class YahooNewsProvider:
         if rows and not articles:
             raise NewsProviderError("No readable articles in the Yahoo response")
         return articles
+
+
+class YahooAnalystProvider:
+    def get_targets(self, ticker: str) -> PriceTargets | None:
+        try:
+            # Use one listing snapshot for both prices. financialCurrency refers
+            # to company reporting and can differ from the listing currency.
+            info = yf.Ticker(ticker).get_info()
+            if not info or info.get("symbol", "").upper() != ticker.upper():
+                raise ValueError("Missing or mismatched listing")
+            prices = {
+                name: info.get(f"target{name.title()}Price")
+                for name in ("low", "mean", "median", "high")
+            }
+            if all(value is None for value in prices.values()):
+                return None
+            return PriceTargets(
+                currency=info.get("currency"),
+                current_price=info.get("currentPrice") or None,
+                **prices,
+            )
+        except Exception as error:
+            raise AnalystProviderError("Yahoo price targets unavailable") from error
+
+    def get_recommendations(self, ticker: str) -> Recommendations | None:
+        try:
+            frame = yf.Ticker(ticker).get_recommendations()
+            if frame.empty:
+                return None
+            # Older months may appear before the current snapshot.
+            current = frame.loc[frame["period"] == "0m"]
+            if current.empty:
+                return None
+            row = current.iloc[0]
+            return Recommendations(
+                strong_buy=row["strongBuy"], buy=row["buy"], hold=row["hold"],
+                sell=row["sell"], strong_sell=row["strongSell"],
+            )
+        except Exception as error:
+            raise AnalystProviderError("Yahoo recommendations unavailable") from error
