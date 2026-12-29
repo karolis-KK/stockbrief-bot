@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from app.schemas.analyst import PriceTargets, Recommendations
+from app.schemas.analyst import PriceTargets, RecommendationHistory
 from app.schemas.news import NewsArticle
 
 
@@ -21,4 +21,4 @@ class AnalystProviderError(Exception):
 class AnalystProvider(Protocol):
     def get_targets(self, ticker: str) -> PriceTargets | None: ...
 
-    def get_recommendations(self, ticker: str) -> Recommendations | None: ...
+    def get_recommendations(self, ticker: str) -> RecommendationHistory | None: ...

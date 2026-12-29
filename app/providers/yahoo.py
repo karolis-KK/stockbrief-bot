@@ -2,7 +2,7 @@ import yfinance as yf
 from pydantic import ValidationError
 
 from app.providers.base import AnalystProviderError, NewsProviderError
-from app.schemas.analyst import PriceTargets, Recommendations
+from app.schemas.analyst import PriceTargets, RecommendationHistory, Recommendations
 from app.schemas.news import NewsArticle
 
 # Normalize the response
@@ -65,7 +65,7 @@ class YahooAnalystProvider:
         except Exception as error:
             raise AnalystProviderError("Yahoo price targets unavailable") from error
 
-    def get_recommendations(self, ticker: str) -> Recommendations | None:
+    def get_recommendations(self, ticker: str) -> RecommendationHistory | None:
         try:
             frame = yf.Ticker(ticker).get_recommendations()
             if frame.empty:
@@ -74,10 +74,20 @@ class YahooAnalystProvider:
             current = frame.loc[frame["period"] == "0m"]
             if current.empty:
                 return None
-            row = current.iloc[0]
-            return Recommendations(
-                strong_buy=row["strongBuy"], buy=row["buy"], hold=row["hold"],
-                sell=row["sell"], strong_sell=row["strongSell"],
-            )
+            ratings = _parse_ratings(current.iloc[0])
+            previous = frame.loc[frame["period"] == "-1m"]
+            try:
+                prior = None if previous.empty else _parse_ratings(previous.iloc[0])
+            except ValidationError:
+                # Missing historical counts must not invalidate current ratings.
+                prior = None
+            return RecommendationHistory(current=ratings, previous=prior)
         except Exception as error:
             raise AnalystProviderError("Yahoo recommendations unavailable") from error
+
+
+def _parse_ratings(row) -> Recommendations:
+    return Recommendations(
+        strong_buy=row["strongBuy"], buy=row["buy"], hold=row["hold"],
+        sell=row["sell"], strong_sell=row["strongSell"],
+    )
