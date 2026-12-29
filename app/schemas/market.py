@@ -1,6 +1,8 @@
 from pydantic import BaseModel
 from datetime import date
 
+from app.enums import AssetType
+
 class StockSummary(BaseModel):
     ticker: str
     company_name: str | None = None
@@ -36,6 +38,7 @@ class WatchlistSummary(BaseModel):
 class MarketSymbol(BaseModel):
     ticker: str
     provider_symbol: str | None = None
+    asset_type: AssetType = AssetType.STOCK
 
     @property
     def resolved_symbol(self) -> str:
