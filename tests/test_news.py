@@ -41,7 +41,7 @@ def test_weekly_selection():
 
 @pytest.fixture
 def yahoo():
-    with patch("app.providers.yahoo.yf.Ticker") as ticker:
+    with patch("app.providers.yahoo.yahoo_ticker") as ticker:
         yield ticker.return_value.get_news
 
 

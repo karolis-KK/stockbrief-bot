@@ -30,7 +30,7 @@ def provider():
         quote.history.return_value = history
         return quote
 
-    with patch("app.services.market_data.yf.Ticker", side_effect=lookup) as mock:
+    with patch("app.services.market_data.yahoo_ticker", side_effect=lookup) as mock:
         yield mock
 
 
@@ -137,7 +137,7 @@ def test_overlapping_lookups(monkeypatch, provider, fails):
 
         for task in (first, second):
             if fails:
-                with pytest.raises(TimeoutError, match="provider timeout"):
+                with pytest.raises(market_data.QuoteUnavailable, match="Quote temporarily unavailable"):
                     task.result(timeout=5)
             else:
                 assert task.result(timeout=5).ticker == "AMD"

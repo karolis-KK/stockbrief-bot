@@ -1,6 +1,9 @@
 import asyncio
+import json
+import logging
+from datetime import UTC, datetime
 
-import yfinance as yf
+from app.providers.transport import yahoo_ticker
 
 from app.config import settings
 from app.services.indicators import calculate_indicators
@@ -11,7 +14,14 @@ from app.schemas.market import StockSummary, FailedStockSummary, WatchlistSummar
 _quote_cache = QuoteCache(settings.quote_cache_ttl_seconds, settings.quote_cache_max_size)
 
 
-class InsufficientPriceHistoryError(Exception):
+logger = logging.getLogger(__name__)
+
+
+class QuoteUnavailable(Exception):
+    pass
+
+
+class InsufficientPriceHistoryError(QuoteUnavailable):
     pass
 
 async def fetch_stock(
@@ -34,13 +44,22 @@ def get_stock_summary(symbol: MarketSymbol) -> StockSummary:
         ) from error
 
     # Different watchlist tickers can refer to the same provider symbol
-    return quote.model_copy(update={"ticker": symbol.ticker})
+    # Recheck on cache hits, since the latest trading date may already be old
+    age = (datetime.now(UTC).date() - quote.latest_valid_price_date).days
+    return quote.model_copy(update={
+        "ticker": symbol.ticker,
+        "is_stale": age > settings.quote_max_age_days or age < 0,
+    })
 
 
 def _load_quote(provider_symbol: str) -> StockSummary:
-    stock = yf.Ticker(provider_symbol)
-
-    history = stock.history(period="2y", interval="1d", auto_adjust=True)
+    try:
+        stock = yahoo_ticker(provider_symbol)
+        history = stock.history(period="2y", interval="1d", auto_adjust=True)
+        metadata = (stock.history_metadata or {}) if not history.empty else {}
+    except Exception as error:
+        logger.warning(json.dumps(dict(event="quote_failed", symbol=provider_symbol, reason=type(error).__name__)))
+        raise QuoteUnavailable("Quote temporarily unavailable") from error
     if not history.empty:
         history = history.sort_index().replace([float("inf"), -float("inf")], float("nan"))
         history = history.dropna(subset=["Close"])
@@ -50,7 +69,6 @@ def _load_quote(provider_symbol: str) -> StockSummary:
             f"Insufficient price history for {provider_symbol}"
         )
 
-    metadata = stock.history_metadata or {}
     latest = history["Close"].iloc[-1]
     previous = history["Close"].iloc[-2]
 
@@ -82,7 +100,7 @@ async def get_watchlist_summary(
             failed.append(
                 FailedStockSummary(
                     ticker=symbol.ticker,
-                    error=str(result),
+                    error=str(result) if isinstance(result, QuoteUnavailable) else "Quote unavailable",
                 )
             )
         else:

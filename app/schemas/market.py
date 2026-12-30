@@ -23,6 +23,7 @@ class StockSummary(BaseModel):
     low_52_week: float | None = None
     relative_volume: float | None = None
     latest_valid_price_date: date
+    is_stale: bool = False
 
 class FailedStockSummary(BaseModel):
     ticker: str
