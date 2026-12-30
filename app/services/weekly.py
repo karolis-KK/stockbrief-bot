@@ -5,36 +5,23 @@ import logging
 from datetime import UTC, datetime
 from functools import partial
 
-from pydantic import BaseModel
-
 from app.config import settings
 from app.providers.base import AnalystProvider, NewsProvider
-from app.schemas.analyst import AnalystSummary
-from app.schemas.market import MarketSymbol, StockSummary
-from app.schemas.news import StockNews
+from app.schemas.market import MarketSymbol
+from app.schemas.report import WeeklyItem
 from app.services.analyst import get_analyst_summary
 from app.services.market_data import get_stock_summary
 from app.services.news import get_weekly_news
 
 logger = logging.getLogger(__name__)
 
-# Result structure
-class WeeklyItem(BaseModel):
-    ticker: str
-    quote: StockSummary | None = None
-    news: StockNews | None = None
-    analysts: AnalystSummary | None = None
-    failures: dict[str, str] = {}
-
-
 async def collect_weekly_data(
     symbols: list[MarketSymbol], news: NewsProvider, analysts: AnalystProvider,
-    *, timeout: float | None = None,
+    *, timeout: float | None = None, as_of: datetime | None = None,
 ) -> list[WeeklyItem]:
     """One deadline covers queued work as well as calls already running"""
-    as_of = datetime.now(UTC)
-
     # Capture the current time once so every stock uses the same news reporting window
+    as_of = as_of or datetime.now(UTC)
     budget = settings.report_timeout_seconds if timeout is None else timeout
     deadline = asyncio.get_running_loop().time() + budget
 
