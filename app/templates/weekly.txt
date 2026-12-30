@@ -1,0 +1,66 @@
+StockBrief | {{ report.period_start }} – {{ report.period_end }}
+{{ overview.total_assets }} tracked · {{ overview.gainers }} gainers · {{ overview.losers }} losers · {{ overview.unchanged }} flat · {{ overview.unranked }} unranked
+
+{% if report.status == 'empty' %}
+Your watchlist is empty. Add a stock or ETF to see it here.
+{% elif report.status == 'unavailable' %}
+Watchlist data is unavailable. Try again later.
+{% else %}
+{% if report.status == 'partial' %}
+Some data is missing or out of date. See the notes under each ticker.
+{% endif %}
+{% if report.performance.rankings %}
+WEEK TO DATE
+{% for row in report.performance.rankings %}
+{% set q = quotes[row.ticker] %}
+{{ row.ticker }} | {{ q.latest_close|price(q.currency) }} | Week {{ row.weekly_change_percent|number('%', true) }} | Month {{ q.monthly_change_percent|number('%', true) }}
+{% endfor %}
+{% endif %}
+{% if signals %}
+
+HIGHLIGHTS
+{% for signal in signals %}
+- {{ signal }}
+{% endfor %}
+{% endif %}
+{% for item in report.items %}
+{% set q = item.quote %}
+{% set a = item.analysts %}
+
+{{ item.ticker }}{{ ' · ' ~ q.company_name if q and q.company_name else '' }}
+{% for note in notes[item.ticker] %}
+! {{ note }}
+{% endfor %}
+{% if q %}
+{{ q.latest_close|price(q.currency) }} · {{ q.daily_change_percent|number('%', true) }} daily · {{ q.latest_valid_price_date }}
+RSI 14 {{ q.rsi_14|number }} | SMA 50 {{ q.sma_50|number }} | SMA 200 {{ q.sma_200|number }} | Rel. vol. {{ q.relative_volume|number('×') }}
+{% if q.low_52_week is not none and q.high_52_week is not none %}
+52-week range · {{ q.low_52_week|price(q.currency) }} – {{ q.high_52_week|price(q.currency) }}
+{% endif %}
+{% endif %}
+{% if a and a.status == 'no_data' %}
+No analyst data available.
+{% endif %}
+{% if a and a.targets and a.targets.mean is not none %}
+Mean target {{ a.targets.mean|price(a.targets.currency) }}{% if a.target_mean_difference_percent is not none %} ({{ a.target_mean_difference_percent|number('%', true) }} vs. {{ a.targets.current_price|price(a.targets.currency) }}){% endif %}{{ '\n' -}}
+{% endif %}
+{% if a and a.recommendation_trend and a.recommendation_trend.current_bullish_percent is not none %}
+Bullish {{ a.recommendation_trend.current_bullish_percent|number('%') }} · Monthly change {{ a.recommendation_trend.bullish_change_percentage_points|number(' pp', true) }}
+{% endif %}
+{% if a and a.recommendations %}
+{% set r = a.recommendations %}
+{{ r.strong_buy }} strong buy · {{ r.buy }} buy · {{ r.hold }} hold · {{ r.sell }} sell · {{ r.strong_sell }} strong sell
+{% endif %}
+{% if item.news %}
+{% for article in item.news.articles %}
+- {{ article.title }} ({{ article.source }}, {{ article.published_at.strftime("%d %b") }})
+  {{ article.url }}
+{% else %}
+No articles in the past seven days.
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% endif %}
+
+Yahoo Finance · Generated {{ report.generated_at.strftime("%d %b %Y, %H:%M UTC") }}
+News covers the previous seven days. Prices may include a session in progress. Analyst targets are estimates.

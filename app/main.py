@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import stocks
+from app.routers import reports, stocks
 
 app = FastAPI(
     title="StockBrief API",
@@ -8,3 +8,4 @@ app = FastAPI(
 )
 
 app.include_router(stocks.router)
+app.include_router(reports.router)

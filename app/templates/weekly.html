@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockBrief · {{ report.period_end }}</title>
+<style>
+  body { -webkit-text-size-adjust:100%; font-variant-numeric:tabular-nums }
+  h1, h2, h3, p { margin:0 }
+  .panel { background:#fff; border:1px solid #e3e4e6; border-radius:22px; box-shadow:0 2px 3px #10182808,0 1px 1px #10182805; padding:24px 28px }
+  .muted { color:#60656f; font-size:13px }
+  .subhead { font-size:16px; font-weight:600; letter-spacing:-.3px; margin:0 0 6px }
+  .body-copy { font-size:14px; line-height:1.55 }
+  .metric { font-size:32px; font-weight:500; line-height:1.25; letter-spacing:-1.2px }
+  .label { font-weight:400; font-size:13px; color:#5f636c }
+  .rank th, .rank td { padding:9px 0; border-top:1px solid #f0f0f2 }
+  .bar { background-image:repeating-linear-gradient(125deg,transparent 0,transparent 4px,rgba(255,255,255,.34) 4px,rgba(255,255,255,.34) 5.5px),linear-gradient(180deg,rgba(255,255,255,.18),transparent 65%) }
+  .article { text-decoration:underline; text-decoration-color:#bccbee; text-underline-offset:3px; color:#194daf }
+  summary::marker { color:#60656f; font-size:12px }
+  a:focus-visible, summary:focus-visible { outline:2px solid #1859cb; outline-offset:3px }
+  @media (hover:hover) and (pointer:fine) {
+    summary:hover { color:#194daf }
+    .article:hover { text-decoration-color:currentColor; color:#0e3379 }
+  }
+  @media only screen and (max-width:560px) {
+    .page { padding:20px 10px!important }
+    .panel { padding:18px 15px!important; border-radius:17px }
+    .title { font-size:32px!important; margin:20px 4px 14px!important }
+    .metric { font-size:24px; letter-spacing:-.8px }
+    .label, .date { font-size:11px!important }
+    .stat { padding-left:8px!important }
+    .data { font-size:13px!important }
+    .bar { height:10px!important }
+    .desktop { display:none!important }
+    .mobile-price { display:block!important; font-size:11px!important; font-weight:400; color:#60656f }
+    .ticker { width:23%!important }
+    .return { width:19%!important }
+    .rank th, .rank td { padding:6px 0 }
+    .detail { font-size:22px!important }
+    .muted { font-size:12px }
+  }
+  @media only screen and (max-width:360px) {
+    .data { font-size:12px!important }
+    .stat { padding-left:6px!important }
+    .date { line-height:1.35 }
+  }
+</style>
+</head>
+<body style="margin:0;background:#f4f4f5;color:#18191c;font:15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td class="page" align="center" style="padding:34px 18px">
+<div style="max-width:744px;text-align:left;overflow-wrap:anywhere">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+<td style="font-size:21px;font-weight:600;letter-spacing:-.8px;padding-left:4px">
+<span aria-hidden="true" style="display:inline-block;width:28px;height:23px;padding-top:5px;line-height:0;background-color:#f58a0b;background-image:linear-gradient(150deg,#ffb31e,#f07000);border-radius:8px;text-align:center;vertical-align:-5px;margin-right:8px;font-size:0"><span style="display:inline-block;background:white;width:3px;height:8px;border-radius:1px"></span><span style="display:inline-block;background:white;width:3px;height:12px;margin:0 3px;border-radius:1px"></span><span style="display:inline-block;background:white;width:3px;height:17px;border-radius:1px"></span></span>StockBrief</td>
+<td class="date" align="right" style="font-size:14px;color:#565b65;padding-right:4px">{{ report.period_start.strftime("%d %b") }} – {{ report.period_end.strftime("%d %b %Y") }}</td>
+</tr></table>
+<h1 class="title" style="font-size:44px;line-height:1.12;font-weight:500;letter-spacing:-1.8px;margin:28px 4px 20px">Weekly overview</h1>
+
+<div class="panel">
+{% if report.status == 'empty' %}
+<p>Your watchlist is empty. Add a stock or ETF to see it here.</p>
+{% elif report.status == 'unavailable' %}
+<p>Watchlist data is unavailable. Try again later.</p>
+{% else %}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed">
+<tr>
+{% for label, count, color in [('Tracked', overview.total_assets, ''), ('Gainers', overview.gainers, '#12aa64'), ('Losers', overview.losers, '#ef4780'), ('Flat', overview.unchanged, '#a3a8b2')] %}
+<td{% if not loop.first %} class="stat" style="padding-left:20px;border-left:1px solid #e8e9ec"{% endif %}>
+<div class="label">{% if color %}<span aria-hidden="true" style="display:inline-block;width:7px;height:7px;background:{{ color }};border-radius:50%;margin-right:5px"></span>{% endif %}{{ label }}</div>
+<div class="metric">{{ count }}</div></td>
+{% endfor %}
+</tr></table>
+{% if report.status == 'partial' %}
+<p style="background:#fff5e3;padding:10px 12px;color:#84480e;font-size:13px;border-radius:10px;margin:16px 0 0">{% if overview.unranked %}Unranked this week ({{ overview.unranked }}) · {{ report.data_quality.unranked|join(', ') }}. {% else %}Some data is missing. {% endif %}See notes below.</p>
+{% endif %}
+
+{% if report.performance.rankings %}
+<table class="data" width="100%" cellpadding="0" cellspacing="0" aria-label="Watchlist ranked by weekly change" style="table-layout:fixed;margin:20px 0 12px;font-size:15px">
+<tr>
+<th class="ticker label" scope="col" width="15%" align="left" style="padding-bottom:8px">Ticker</th>
+<th class="label" colspan="2" aria-hidden="true" style="padding-bottom:8px;text-align:center">0%</th>
+<th class="return label" scope="col" width="14%" align="right" style="padding-bottom:8px">Week</th>
+<th class="return label" scope="col" width="14%" align="right" style="padding-bottom:8px">Month</th>
+<th class="desktop label" scope="col" width="18%" align="right" style="padding-bottom:8px">Last price</th>
+</tr>
+{% for row in report.performance.rankings %}
+{% set q = quotes[row.ticker] %}
+{% set change = row.weekly_change_percent %}
+{% set width = bar_widths[row.ticker] %}
+<tr class="rank">
+<th scope="row" align="left" style="font-weight:600">{{ row.ticker }}<span class="mobile-price" style="display:none">{{ q.latest_close|price(q.currency) }}</span></th>
+{# Each side represents the same distance from zero. The signed value stays readable without CSS. #}
+<td aria-hidden="true" align="right" style="border-right:1px solid #cfd3da">
+{% if change < 0 %}<div class="bar" style="width:{{ width }}%;height:13px;font-size:0;line-height:0;background-color:#ef4780;border-radius:6px 0 0 6px"></div>{% endif %}
+</td>
+<td aria-hidden="true" align="left">
+{% if change > 0 %}<div class="bar" style="width:{{ width }}%;height:13px;font-size:0;line-height:0;background-color:#12aa64;border-radius:0 6px 6px 0"></div>{% endif %}
+</td>
+<td align="right" style="font-weight:600;color:{{ change|tone }}">{{ change|number('%', true) }}</td>
+<td align="right" style="color:#545964">{{ q.monthly_change_percent|number('%', true) }}</td>
+<td class="desktop" align="right">{{ q.latest_close|price(q.currency) }}</td>
+</tr>
+{% endfor %}
+</table>
+<p class="muted">Bars show the change since last week’s close. Each price is in its local currency.</p>
+{% endif %}
+{% if signals %}
+<div style="border-top:1px solid #e8e9ec;margin-top:18px;padding-top:16px">
+<h2 class="subhead">Highlights</h2>
+{% for signal in signals %}<div class="body-copy" style="display:inline-block;margin:3px 6px 0 0;padding:5px 10px;background:#f3f5f9;border-radius:8px">{{ signal }}</div>{% endfor %}
+</div>
+{% endif %}
+{% endif %}
+</div>
+
+{% if report.status != 'unavailable' %}
+{% for item in report.items %}
+{% set q = item.quote %}
+{% set a = item.analysts %}
+<div class="panel" style="margin-top:16px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+<td valign="top" style="padding-right:10px">
+<h2 class="detail" style="font-size:26px;font-weight:600;letter-spacing:-.8px;line-height:1.2">{{ item.ticker }}</h2>
+{% if q and q.company_name %}<div class="muted" style="margin-top:4px">{{ q.company_name }}</div>{% endif %}
+</td>
+{% if q %}
+<td align="right" valign="top" width="46%">
+<div class="detail" style="font-size:26px;font-weight:500;letter-spacing:-.7px;line-height:1.2">{{ q.latest_close|price(q.currency) }}</div>
+<div class="muted" style="margin-top:4px"><span style="color:{{ q.daily_change_percent|tone }}">{{ q.daily_change_percent|number('%', true) }} daily</span> · {{ q.latest_valid_price_date.strftime("%d %b %Y") }}</div>
+</td>
+{% endif %}
+</tr></table>
+{% for note in notes[item.ticker] %}
+<div style="color:#924506;font-size:14px;margin-top:8px">{{ note }}</div>
+{% endfor %}
+
+{% if q %}
+{% if q.low_52_week is not none and q.high_52_week is not none %}
+{% set position = q|range_position %}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="muted" style="margin:18px 0 6px">
+<tr><td width="32%">{{ q.low_52_week|price(q.currency) }}</td><td align="center">52-week range</td><td width="32%" align="right">{{ q.high_52_week|price(q.currency) }}</td></tr>
+</table>
+{% if position is not none and not q.is_stale %}
+<table role="presentation" aria-hidden="true" width="100%" cellspacing="0" cellpadding="0" style="font-size:0;line-height:0">
+<tr>
+{% if position > 0 %}<td width="{{ position }}%"><div style="background:#3679fa;border-radius:4px 0 0 4px;height:6px"></div></td>{% endif %}
+<td><div class="price-marker" style="width:12px;height:12px;border-radius:50%;background:#165de0;box-shadow:0 0 0 2px #fff,0 1px 5px #a0b7df"></div></td>
+{% if position < 100 %}<td width="{{ (100 - position)|round(2) }}%"><div style="background:#e8ebf1;border-radius:0 4px 4px 0;height:6px"></div></td>{% endif %}
+</tr></table>
+{% endif %}
+{% endif %}
+<table class="data" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:15px;table-layout:fixed;margin-top:18px">
+<tr>
+{% for label, value in [('RSI 14', q.rsi_14|number), ('SMA 50', q.sma_50|number), ('SMA 200', q.sma_200|number), ('Rel. vol.', q.relative_volume|number('×'))] %}
+<td{% if not loop.first %} class="stat" style="padding-left:20px;border-left:1px solid #e8e9ec"{% endif %}><div class="label">{{ label }}</div><b style="font-weight:600">{{ value }}</b></td>
+{% endfor %}
+</tr></table>
+{% endif %}
+
+{% if a and a.status != 'not_applicable' %}
+<div class="body-copy" style="border-top:1px solid #e8e9ec;padding-top:16px;margin-top:18px">
+<h3 class="subhead">Analyst outlook</h3>
+{% if a.status == 'no_data' %}No analyst data available.{% endif %}
+{% if a.targets and a.targets.mean is not none %}
+<div>Mean target <b>{{ a.targets.mean|price(a.targets.currency) }}</b>{% if a.target_mean_difference_percent is not none %} ({{ a.target_mean_difference_percent|number('%', true) }} vs. {{ a.targets.current_price|price(a.targets.currency) }}){% endif %}</div>
+{% endif %}
+{% if a.recommendation_trend and a.recommendation_trend.current_bullish_percent is not none %}
+<div>{{ a.recommendation_trend.current_bullish_percent|number('%') }} bullish{% if a.recommendation_trend.bullish_change_percentage_points is not none %} · <span style="color:{{ a.recommendation_trend.bullish_change_percentage_points|tone }}">{{ a.recommendation_trend.bullish_change_percentage_points|number(' pp', true) }}</span> month over month{% endif %}</div>
+{% endif %}
+{% if a.recommendations %}
+{% set r = a.recommendations %}
+<div class="muted" style="margin-top:4px">{{ r.strong_buy }} strong buy · {{ r.buy }} buy · {{ r.hold }} hold · {{ r.sell }} sell · {{ r.strong_sell }} strong sell</div>
+{% endif %}
+</div>
+{% endif %}
+{% if item.news %}
+<div class="body-copy" style="border-top:1px solid #e8e9ec;padding-top:16px;margin-top:18px">
+{% if item.news.articles %}
+<details>
+<summary class="subhead" style="cursor:pointer;margin:0;padding:5px 0">Related news <span class="muted">({{ item.news.articles|length }})</span></summary>
+{% for article in item.news.articles %}
+<p style="margin-top:9px"><a class="article" href="{{ article.url }}">{{ article.title }}</a><br>
+<span class="muted">{{ article.source }} · {{ article.published_at.strftime("%d %b") }}</span></p>
+{% endfor %}
+</details>
+{% else %}
+<p class="muted">No articles in the past seven days.</p>
+{% endif %}
+</div>
+{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+<div class="muted" style="padding:22px 4px 0;line-height:1.6">
+StockBrief · Yahoo Finance · Generated {{ report.generated_at.strftime("%d %b %Y, %H:%M UTC") }}<br>
+News covers the previous seven days. Prices may include a session in progress. Analyst targets are estimates.
+</div>
+</div>
+</td></tr></table>
+</body></html>

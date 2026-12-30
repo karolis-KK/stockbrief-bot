@@ -1,4 +1,4 @@
-from pydantic import Field, PositiveInt
+from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,9 @@ class Settings(BaseSettings):
 
     # Whole report timeout
     report_timeout_seconds: PositiveInt = 90
+
+    gmail_address: str | None = None
+    gmail_app_password: SecretStr | None = None
 
 
 settings = Settings()
