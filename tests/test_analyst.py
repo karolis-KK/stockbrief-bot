@@ -10,7 +10,7 @@ from app.services.analyst import get_analyst_summary
 
 @pytest.fixture
 def yahoo():
-    with patch("app.providers.yahoo.yf.Ticker") as ticker:
+    with patch("app.providers.yahoo.yahoo_ticker") as ticker:
         stock = ticker.return_value
         stock.get_info.return_value = {
             "symbol": "BESI.AS", "currency": "EUR", "financialCurrency": "USD",
