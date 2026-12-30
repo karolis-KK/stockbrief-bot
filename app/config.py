@@ -1,4 +1,4 @@
-from pydantic import PositiveInt
+from pydantic import Field, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,15 @@ class Settings(BaseSettings):
 
     quote_cache_ttl_seconds: PositiveInt = 300
     quote_cache_max_size: PositiveInt = 256
+    yahoo_timeout_seconds: PositiveInt = 8
+    yahoo_max_attempts: int = Field(default=3, ge=1, le=5)
+    yahoo_requests_per_second: PositiveInt = 4
+
+    # Singular quote timeout (how long we're willing to wait)
+    quote_max_age_days: PositiveInt = 4
+
+    # Whole report timeout
+    report_timeout_seconds: PositiveInt = 90
 
 
 settings = Settings()

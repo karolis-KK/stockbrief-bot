@@ -22,7 +22,7 @@ from app.enums import AssetType
 
 from app.services.market_data import (
     get_stock_summary,
-    InsufficientPriceHistoryError,
+    QuoteUnavailable,
 )
 from app.schemas.market import StockSummary, WatchlistSummary
 
@@ -129,15 +129,10 @@ def get_stock(stock: Stock = Depends(get_existing_stock)):
     }
 
 @router.get("/{ticker}/quote", response_model=StockSummary)
-def get_stock_quote(stock: Stock = Depends(get_existing_stock)):
+def get_stock_quote(symbol: MarketSymbol = Depends(get_watchlist_symbol)):
     try:
-        symbol = MarketSymbol(
-            ticker=stock.ticker,
-            provider_symbol=stock.provider_symbol,
-        )
-
         return get_stock_summary(symbol)
-    except InsufficientPriceHistoryError as error:
+    except QuoteUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
 
