@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.database import Base, database_url, get_db
 from app.main import app
 
+if database_url.host not in {"127.0.0.1", "localhost", "::1"}:
+    raise pytest.UsageError("Tests require a local PostgreSQL connection. Use STOCKBRIEF_ENV=local.")
+
 test_database_url = database_url.set(
     database="stockbrief_test"
 )

@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
+from app.config import environment
 from app.database import Base, engine, database_url
 from app.models.delivery import Delivery
 from app.models.stock import Stock
@@ -56,16 +57,24 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def run_migrations_online() -> None:
-    with engine.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            include_name=include_name,
-        )
+def migrate(connection) -> None:
+    context.configure(
+        connection=connection, target_metadata=target_metadata, include_name=include_name,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
 
-        with context.begin_transaction():
-            context.run_migrations()
+
+def run_migrations_online() -> None:
+    # Transfer and rehearsal can supply their own transaction.
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        migrate(connection)
+        return
+    with engine.begin() as connection:
+        if environment == "supabase":
+            connection.exec_driver_sql("CREATE SCHEMA IF NOT EXISTS stockbrief")
+        migrate(connection)
 
 
 if context.is_offline_mode():
