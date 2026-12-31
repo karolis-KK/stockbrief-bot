@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 
 from app.database import Base, engine, database_url
+from app.models.delivery import Delivery
 from app.models.stock import Stock
 
 # this is the Alembic Config object, which provides
