@@ -9,6 +9,10 @@ from pydantic import SecretStr
 class DeliveryError(Exception):
     """The message was not submitted."""
 
+class TemporaryFailure(DeliveryError):
+    """No submission took place, or Gmail explicitly returned a temporary rejection."""
+
+
 class DeliveryUnconfirmed(DeliveryError):
     """The connection failed after submission began. Retrying could duplicate mail."""
 
@@ -42,9 +46,15 @@ def send_gmail(message: EmailMessage, password: SecretStr) -> None:
 
     except smtplib.SMTPAuthenticationError:
         raise DeliveryError("Gmail rejected the login. Check your address and app password.") from None
-    except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError):
+    except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as error:
+        codes = ([reply[0] for reply in error.recipients.values()]
+                 if isinstance(error, smtplib.SMTPRecipientsRefused) else [error.smtp_code])
+        if codes and all(400 <= code < 500 for code in codes):
+            raise TemporaryFailure("Gmail temporarily rejected the message.") from None
         raise DeliveryError("Gmail rejected the message. Check the address and sending limits.") from None
-    except OSError:
+    except OSError as error:
         if submitting:
             raise DeliveryUnconfirmed("Delivery uncertain. Check Gmail Sent before retrying.") from None
+        if isinstance(error, (TimeoutError, ConnectionError, smtplib.SMTPServerDisconnected)):
+            raise TemporaryFailure("Connection failed before sending.") from None
         raise DeliveryError("Could not connect or sign in to Gmail.") from None

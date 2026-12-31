@@ -1,8 +1,9 @@
 """python -m app.send_weekly --help"""
 import argparse
 import asyncio
+import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.errors import HeaderParseError
@@ -16,9 +17,9 @@ from app.config import settings
 from app.database import engine
 from app.dependencies import get_analyst_provider, get_news_provider, get_watchlist_symbols
 from app.schemas.report import WeeklyReport
-from app.models.delivery import Status
+from app.models.delivery import Delivery, Status
 from app.services.delivery import Bind, claim_week, finish_week, import_markers
-from app.services.mail import DeliveryError, DeliveryUnconfirmed, compose_message, send_gmail
+from app.services.mail import DeliveryError, DeliveryUnconfirmed, TemporaryFailure, compose_message, send_gmail
 from app.services.render import render_html, render_text
 from app.services.report import build_weekly_report
 from app.services.weekly import collect_weekly_data
@@ -54,7 +55,7 @@ def load_report() -> WeeklyReport:
 # Idempotency and prevent race conditions
 def deliver_weekly(
     report: WeeklyReport, account: Address, send: Callable[[EmailMessage], None],
-    bind: Bind,
+    bind: Bind, *, previous_attempt: int | None = None,
 ) -> None:
     if report.status in {"empty", "unavailable"}:
         raise DeliveryError(f"Report is {report.status}. No email sent.")
@@ -65,7 +66,7 @@ def deliver_weekly(
     message = compose_message(account, account, subject, render_text(report), render_html(report))
 
     week = report.period_start
-    attempt = claim_week(bind, week)
+    attempt = claim_week(bind, week, previous_attempt=previous_attempt)
     if attempt is None:
         raise DeliveryError(f"Week {week} already claimed. Check weekly_deliveries and Gmail Sent.")
 
@@ -81,6 +82,49 @@ def deliver_weekly(
     else:
         finish_week(bind, week, attempt, Status.ACCEPTED)
 
+def scheduled_run(account: Address, send: Callable[[EmailMessage], None], bind: Bind) -> None:
+    # Only run on sunday from 18:00 until midnight (local pc time)
+    now = datetime.now().astimezone()
+    if now.weekday() != 6 or now.hour < 18:
+        print("Skipped outside the Sunday evening delivery window.")
+        return
+
+    # Go back 6 days to Monday (primary key for this week's delivery)
+    week = now.date() - timedelta(days=6)
+    # Check before fetching market data. deliver_weekly still claims the week atomically
+    with Session(bind) as db:
+        existing = db.get(Delivery, week)
+        if existing:
+            if existing.status == Status.ACCEPTED:
+                print("Already accepted this week.")
+                return
+            # A new scheduled run shouldn't retry a previous run's failure automatically
+            raise DeliveryError(f"Existing delivery is {existing.status}. Check delivery history.")
+
+    # Build the report once and reuse it for any retries
+    report = load_report()
+
+    # Make sure the report's UTC week matches the local week we checked above
+    if report.period_start != week:
+        raise DeliveryError("Report week changed. Skipping scheduled delivery.")
+
+    # previous counts attempts already made (0, 1, 2), 3 attempts total
+    for previous in range(3):
+        # A 15 minute wait could go past midnight
+        if datetime.now().astimezone().date() != now.date():
+            raise DeliveryError("Sunday ended. Skipping late delivery.")
+        try:
+            # On retry, the DB checks that the last failed attempt matches
+            deliver_weekly(report, account, send, bind, previous_attempt=previous)
+        except TemporaryFailure:
+            # Only retry temporary failures. After the third attempt, pass the error to main()
+            if previous == 2:
+                raise
+            # FAILED is already committed, so we can wait 15 minutes without holding a DB connection
+            time.sleep(15 * 60)
+        else:
+            print("Gmail accepted the message.")
+            return
 
 def main() -> int:
     # cli
@@ -89,6 +133,7 @@ def main() -> int:
     mode.add_argument("--test", action="store_true", help="Send a test without any watchlist data")
     mode.add_argument("--send", action="store_true", help="Collect and email this week's report")
     mode.add_argument("--import-markers", action="store_true", help="Import old local delivery records")
+    mode.add_argument("--scheduled", action="store_true", help="Run the Sunday evening delivery job")
     args = parser.parse_args()
 
     try:
@@ -101,6 +146,9 @@ def main() -> int:
             send_gmail(message, password)
 
         # Select execution path
+        if args.scheduled:
+            scheduled_run(account, send, engine)
+            return 0
         if args.test:
             # --test
             body = "Your StockBrief email connection works."

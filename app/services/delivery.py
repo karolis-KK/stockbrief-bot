@@ -10,14 +10,18 @@ from app.models.delivery import Delivery, Status
 
 Bind = Engine | Connection
 
-def claim_week(bind: Bind, week: date) -> int | None:
+def claim_week(bind: Bind, week: date, *, previous_attempt: int | None = None) -> int | None:
     """Return the attempt number only to the sender that won the claim"""
 
     # Claim week
     statement = insert(Delivery).values(period_start=week, status=Status.PENDING)
+    eligible = Delivery.status == Status.FAILED
+    if previous_attempt is not None:
+        # A scheduled run may only retry its own previous failure.
+        eligible = eligible & (Delivery.attempts == previous_attempt)
     statement = statement.on_conflict_do_update(
         index_elements=[Delivery.period_start],
-        where=Delivery.status == Status.FAILED,
+        where=eligible,
         set_=dict(status=Status.PENDING, attempts=Delivery.attempts + 1, updated_at=func.now()),
     ).returning(Delivery.attempts)
     with Session(bind) as db, db.begin():
