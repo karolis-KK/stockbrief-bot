@@ -18,6 +18,8 @@ def make_url(config: Settings) -> URL:
 def make_engine(config: Settings):
     db = create_engine(make_url(config), pool_pre_ping=True)
     if isinstance(config, SupabaseSettings):
+
+        # Event listener, point to stockbrief schema
         @event.listens_for(db, "connect", insert=True)
         def select_schema(connection, _):
             connection.autocommit = True
