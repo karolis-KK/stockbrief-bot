@@ -16,13 +16,14 @@ from app.config import settings
 from app.database import engine
 from app.dependencies import get_analyst_provider, get_news_provider, get_watchlist_symbols
 from app.schemas.report import WeeklyReport
+from app.models.delivery import Status
+from app.services.delivery import Bind, claim_week, finish_week, import_markers
 from app.services.mail import DeliveryError, DeliveryUnconfirmed, compose_message, send_gmail
 from app.services.render import render_html, render_text
 from app.services.report import build_weekly_report
 from app.services.weekly import collect_weekly_data
 
-# Delivery marker (acts as idempotency key)
-STATE_DIR = Path(__file__).resolve().parents[1] / ".stockbrief"
+LEGACY_DIR = Path(__file__).resolve().parents[1] / ".stockbrief"
 
 # Load credentials
 def credentials() -> tuple[Address, SecretStr]:
@@ -53,7 +54,7 @@ def load_report() -> WeeklyReport:
 # Idempotency and prevent race conditions
 def deliver_weekly(
     report: WeeklyReport, account: Address, send: Callable[[EmailMessage], None],
-    state_dir: Path,
+    bind: Bind,
 ) -> None:
     if report.status in {"empty", "unavailable"}:
         raise DeliveryError(f"Report is {report.status}. No email sent.")
@@ -63,23 +64,23 @@ def deliver_weekly(
         subject += " (partial)"
     message = compose_message(account, account, subject, render_text(report), render_html(report))
 
-    state_dir.mkdir(parents=True, exist_ok=True)
-    marker = state_dir / f"{report.period_start}.delivery"
-    try:
-        # Atomic action to prevent duplicates
-        marker.touch(exist_ok=False)
-    except FileExistsError:
-        raise DeliveryError(f"Week already claimed. Check Gmail Sent and {marker}.") from None
+    week = report.period_start
+    attempt = claim_week(bind, week)
+    if attempt is None:
+        raise DeliveryError(f"Week {week} already claimed. Check weekly_deliveries and Gmail Sent.")
 
+    # The claim has committed. Other senders can see it while SMTP is running
     try:
         send(message)
     except DeliveryUnconfirmed:
-        # Keep the marker if Gmail might have accepted the message
+        finish_week(bind, week, attempt, Status.UNKNOWN)
         raise
     except DeliveryError:
-        marker.unlink()
+        finish_week(bind, week, attempt, Status.FAILED)
         raise
-    marker.write_text("accepted\n", encoding="utf-8")
+    else:
+        finish_week(bind, week, attempt, Status.ACCEPTED)
+
 
 def main() -> int:
     # cli
@@ -87,9 +88,13 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--test", action="store_true", help="Send a test without any watchlist data")
     mode.add_argument("--send", action="store_true", help="Collect and email this week's report")
+    mode.add_argument("--import-markers", action="store_true", help="Import old local delivery records")
     args = parser.parse_args()
 
     try:
+        if args.import_markers:
+            print(f"Imported {import_markers(engine, LEGACY_DIR)} delivery records.")
+            return 0
         account, password = credentials()
 
         def send(message: EmailMessage) -> None:
@@ -102,15 +107,15 @@ def main() -> int:
             send(compose_message(account, account, "StockBrief delivery test", body, f"<p>{body}</p>"))
         else:
             # --send
-            deliver_weekly(load_report(), account, send, STATE_DIR)
+            deliver_weekly(load_report(), account, send, engine)
     except DeliveryError as error:
         print(error)
         return 1
     except exc.SQLAlchemyError:
-        print("Cannot read the watchlist. Check PostgreSQL and .env.")
+        print("Database error. Check migrations, delivery status and Gmail Sent before retrying.")
         return 1
     except OSError:
-        print("Could not update local delivery state. Check Gmail Sent before retrying.")
+        print("File or network error. Check delivery status and Gmail Sent before retrying.")
         return 1
     print("Gmail accepted the message.")
     return 0

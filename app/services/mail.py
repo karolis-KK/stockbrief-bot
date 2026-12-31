@@ -36,6 +36,8 @@ def send_gmail(message: EmailMessage, password: SecretStr) -> None:
             # Auth
             smtp.login(message["From"].addresses[0].addr_spec, password.get_secret_value())
             submitting = True
+
+            # Send
             smtp.send_message(message)
 
     except smtplib.SMTPAuthenticationError:
