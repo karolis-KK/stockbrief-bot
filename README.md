@@ -63,7 +63,7 @@ Open the [HTML report](http://127.0.0.1:8000/reports/weekly/preview), [plain tex
 
 Follow the [Gmail setup](EMAIL.md#configure-gmail) first. Use `uv run python -m app.send_weekly --test` for a test message. Use `--send` for the real report. An accepted report counts as this week's delivery.
 
-Choose one scheduler. Both use Vilnius time.
+Choose one scheduler. Both use EET time.
 
 | Option | Sunday | Setup |
 | --- | --- | --- |
