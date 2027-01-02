@@ -57,7 +57,7 @@ uv run uvicorn app.main:app --reload
 
 Open [the API docs](http://127.0.0.1:8000/docs), select **POST /stocks → Try it out**, and submit one asset at a time. For example, use `{"ticker":"VOO","asset_type":"ETF"}` or `{"ticker":"BESI","provider_symbol":"BESI.AS"}`. The default asset type is `STOCK`.
 
-Open the [HTML report](http://127.0.0.1:8000/reports/weekly/preview), [plain text](http://127.0.0.1:8000/reports/weekly/preview/text) or [JSON](http://127.0.0.1:8000/reports/weekly). Previews require internet access and work without Gmail credentials. Keep the API on localhost because it has no authentication.
+Open the [HTML report](http://127.0.0.1:8000/reports/weekly/preview), [plain text](http://127.0.0.1:8000/reports/weekly/preview/text) or [JSON](http://127.0.0.1:8000/reports/weekly). Previews require internet access and work without Gmail credentials. Keep the default local API on localhost. See [runtime setup](OPERATIONS.md) for authenticated hosting and monitoring.
 
 ## Email and scheduling
 

@@ -80,3 +80,16 @@ def test_smtp_classification(error, expected):
         with pytest.raises(DeliveryError) as caught:
             send_gmail(message, SecretStr("fake"))
         assert type(caught.value) is expected
+
+def test_scheduled_log_redacts_failure(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setattr("sys.argv", ["send_weekly", "--scheduled"])
+    monkeypatch.setattr(job, "credentials", Mock(side_effect=DeliveryError("private@example.org")))
+    assert job.main() == 1
+    output = capsys.readouterr().out
+    assert "private" not in output
+    start, failure = map(json.loads, output.splitlines())
+    assert start["event"] == "delivery_started"
+    assert failure["event"] == "delivery_failed"
+    assert failure["error_type"] == "DeliveryError"

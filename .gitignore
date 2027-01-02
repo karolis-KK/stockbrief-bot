@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 .stockbrief/
 .env.supabase
+.env.*
+!.env.*.example
+*.key
+*.pem
