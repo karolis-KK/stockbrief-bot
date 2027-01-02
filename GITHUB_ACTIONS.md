@@ -6,14 +6,16 @@ The Tests workflow runs for pushes and pull requests. A fresh Ubuntu runner star
 
 ## Enable the weekly report
 
+Use the [sender role and weekly monitor](OPERATIONS.md) when configuring production credentials.
+
 1. Publish the workflow files, app/check_cloud.py, tests/test_cloud.py and this guide through the usual main → master pull request. Confirm Tests passes. GitHub schedules run from the default branch, currently master.
 2. In [Actions secrets](https://github.com/karolis-KK/stockbrief-bot/settings/secrets/actions), create five repository secrets. Copy the actual values without surrounding quotes. Never upload an entire .env file.
 
 | Secret | Source |
 | --- | --- |
 | POSTGRES_HOST | .env.supabase session pooler hostname |
-| POSTGRES_USER | .env.supabase pooler username including project reference |
-| POSTGRES_PASSWORD | .env.supabase database password |
+| POSTGRES_USER | Dedicated sender pooler username including project reference |
+| POSTGRES_PASSWORD | Dedicated sender database password |
 | GMAIL_ADDRESS | .env sender and recipient |
 | GMAIL_APP_PASSWORD | .env Google app password |
 

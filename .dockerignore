@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!uv.lock
+!supabase-ca.crt
+!app/
+!app/**
+**/__pycache__/
+**/*.pyc
+**/.env*

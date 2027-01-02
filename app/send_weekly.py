@@ -14,6 +14,7 @@ from sqlalchemy import exc
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.telemetry import event
 from app.database import engine
 from app.dependencies import get_analyst_provider, get_news_provider, get_watchlist_symbols
 from app.schemas.report import WeeklyReport
@@ -82,12 +83,12 @@ def deliver_weekly(
     else:
         finish_week(bind, week, attempt, Status.ACCEPTED)
 
-def scheduled_run(account: Address, send: Callable[[EmailMessage], None], bind: Bind) -> None:
+def scheduled_run(account: Address, send: Callable[[EmailMessage], None], bind: Bind) -> bool:
     # Only run on sunday from 18:00 until midnight (local pc time)
     now = datetime.now().astimezone()
     if now.weekday() != 6 or now.hour < 18:
-        print("Skipped outside the Sunday evening delivery window.")
-        return
+        event("outside_window")
+        return False
 
     # Go back 6 days to Monday (primary key for this week's delivery)
     week = now.date() - timedelta(days=6)
@@ -96,13 +97,14 @@ def scheduled_run(account: Address, send: Callable[[EmailMessage], None], bind: 
         existing = db.get(Delivery, week)
         if existing:
             if existing.status == Status.ACCEPTED:
-                print("Already accepted this week.")
-                return
+                event("already_accepted")
+                return True
             # A new scheduled run shouldn't retry a previous run's failure automatically
             raise DeliveryError(f"Existing delivery is {existing.status}. Check delivery history.")
 
     # Build the report once and reuse it for any retries
     report = load_report()
+    event("report_built", status=report.status)
 
     # Make sure the report's UTC week matches the local week we checked above
     if report.period_start != week:
@@ -121,10 +123,11 @@ def scheduled_run(account: Address, send: Callable[[EmailMessage], None], bind: 
             if previous == 2:
                 raise
             # FAILED is already committed, so we can wait 15 minutes without holding a DB connection
+            event("retry_pending", attempt=previous + 1, delay_seconds=900)
             time.sleep(15 * 60)
         else:
-            print("Gmail accepted the message.")
-            return
+            event("gmail_accepted", attempt=previous + 1)
+            return True
 
 def main() -> int:
     # cli
@@ -135,6 +138,8 @@ def main() -> int:
     mode.add_argument("--import-markers", action="store_true", help="Import old local delivery records")
     mode.add_argument("--scheduled", action="store_true", help="Run the Sunday evening delivery job")
     args = parser.parse_args()
+    if args.scheduled:
+        event("delivery_started")
 
     try:
         if args.import_markers:
@@ -147,8 +152,7 @@ def main() -> int:
 
         # Select execution path
         if args.scheduled:
-            scheduled_run(account, send, engine)
-            return 0
+            return 0 if scheduled_run(account, send, engine) else 2
         if args.test:
             # --test
             body = "Your StockBrief email connection works."
@@ -156,14 +160,19 @@ def main() -> int:
         else:
             # --send
             deliver_weekly(load_report(), account, send, engine)
-    except DeliveryError as error:
+    except Exception as error:
+        if args.scheduled:
+            event("delivery_failed", error_type=type(error).__name__)
+            return 1
+        if isinstance(error, exc.SQLAlchemyError):
+            print("Database error. Check migrations, delivery status and Gmail Sent before retrying.")
+            return 1
+        if isinstance(error, OSError):
+            print("File or network error. Check delivery status and Gmail Sent before retrying.")
+            return 1
+        if not isinstance(error, DeliveryError):
+            raise
         print(error)
-        return 1
-    except exc.SQLAlchemyError:
-        print("Database error. Check migrations, delivery status and Gmail Sent before retrying.")
-        return 1
-    except OSError:
-        print("File or network error. Check delivery status and Gmail Sent before retrying.")
         return 1
     print("Gmail accepted the message.")
     return 0

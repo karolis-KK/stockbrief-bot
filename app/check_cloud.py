@@ -22,7 +22,8 @@ def main() -> int:
             db.exec_driver_sql("SET TRANSACTION READ ONLY")
             version, has_stocks, can_claim = db.execute(text("""
                 SELECT version_num, EXISTS (SELECT 1 FROM stocks),
-                    has_table_privilege('weekly_deliveries', 'INSERT')
+                    has_table_privilege('weekly_deliveries', 'SELECT')
+                    AND has_table_privilege('weekly_deliveries', 'INSERT')
                     AND has_table_privilege('weekly_deliveries', 'UPDATE')
                 FROM alembic_version
             """)).one()

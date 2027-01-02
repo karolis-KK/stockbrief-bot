@@ -5,10 +5,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", hide_input_in_errors=True)
 
     postgres_user: str
-    postgres_password: str
+    postgres_password: str = Field(repr=False)
     postgres_db: str
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # Whole report timeout
     report_timeout_seconds: PositiveInt = 90
 
+    api_token: SecretStr | None = Field(default=None, min_length=32)
     gmail_address: str | None = None
     gmail_app_password: SecretStr | None = None
 

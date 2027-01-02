@@ -16,7 +16,7 @@ def make_url(config: Settings) -> URL:
 
 # Create sqlalchemy engine
 def make_engine(config: Settings):
-    db = create_engine(make_url(config), pool_pre_ping=True)
+    db = create_engine(make_url(config), pool_pre_ping=True, hide_parameters=True)
     if isinstance(config, SupabaseSettings):
 
         # Event listener, point to stockbrief schema

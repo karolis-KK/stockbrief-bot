@@ -55,3 +55,25 @@ jobs:
           else
             .venv/bin/python -m app.check_cloud
           fi
+
+  heartbeat:
+    needs: report
+    if: always() && github.event_name == 'schedule' && needs.report.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Notify weekly monitor
+        env:
+          PING_URL: ${{ secrets.WEEKLY_PING_URL }}
+          RESULT: ${{ needs.report.result }}
+        run: |
+          if [ -z "$PING_URL" ]; then
+            echo "::warning::Weekly heartbeat is not configured."
+            exit 0
+          fi
+          if [ "$RESULT" != success ]; then PING_URL="${PING_URL%/}/fail"; fi
+          curl --disable --proto '=https' --fail --silent --max-time 10 --retry 2 -o /dev/null "$PING_URL" || {
+            echo "::error::Heartbeat failed. Check delivery history before retrying."
+            exit 1
+          }
